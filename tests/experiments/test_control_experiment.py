@@ -149,3 +149,34 @@ def test_control_experiment_train(
     assert exp.agent.learn.call_count >= 1
     assert exp.agent.logger.save_eval_results.call_count >= 1
     assert exp.agent.logger.log.call_count >= 1
+
+
+@pytest.mark.parametrize("end_with_truncation", [False, True])
+def test_vectorized_eval_includes_terminal_rewards(mock_config, end_with_truncation):
+    exp = ControlExperiment.__new__(ControlExperiment)
+    exp.config = mock_config
+    exp.device = torch.device("cpu")
+    exp.verbose = False
+    exp._vectorized_eval = True
+    exp._discrete_action_space = False
+    exp.agent = MagicMock()
+    exp.agent.select_action.return_value = {"action": torch.zeros((2, 2))}
+    exp.eval_env = MagicMock()
+    states = np.zeros((2, 4), dtype=np.float32)
+    exp.eval_env.reset.return_value = (states, {})
+    exp.eval_env.step.side_effect = [
+        (states, np.array([1.0, 10.0]), np.array([False, True]), np.array([False, False]), {}),
+        (
+            states,
+            np.array([2.0, 100.0]),
+            np.array([not end_with_truncation, False]),
+            np.array([end_with_truncation, False]),
+            {},
+        ),
+    ]
+
+    exp.eval(42)
+
+    step, returns = exp.agent.logger.save_eval_results.call_args.args
+    assert step == 42
+    torch.testing.assert_close(returns, torch.tensor([3.0, 10.0]))
