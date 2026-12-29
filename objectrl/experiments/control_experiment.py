@@ -219,7 +219,7 @@ class ControlExperiment(Experiment):
 
                 done = torch.tensor(term) | torch.tensor(trunc)
                 results += torch.tensor(rewards) * (
-                    ~done
+                    ~dones
                 )  # only add reward to running environments
                 dones |= done
 
